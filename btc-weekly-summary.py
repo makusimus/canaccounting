@@ -92,6 +92,23 @@ def main():
         market_cap = 0
         s2f = 0
 
+    # 2b. Fallback to CoinGecko when blockchain.info is down (503) or fields are missing
+    cg_coin = fetch_json("https://api.coingecko.com/api/v3/coins/bitcoin?localization=false&tickers=false&community_data=false&developer_data=false")
+    cg_md = (cg_coin or {}).get("market_data") or {}
+    if not circ_supply:
+        cs = cg_md.get("circulating_supply")
+        if cs:
+            circ_supply = round(cs, 1)
+    cg_ath = (cg_md.get("ath") or {}).get("usd")
+    if cg_ath:
+        ath_pct = round(btc_price / cg_ath * 100, 1)
+    if not market_cap:
+        mc_usd = (cg_md.get("market_cap") or {}).get("usd")
+        if mc_usd:
+            market_cap = round(mc_usd / 1_000_000_000, 2)
+    if not s2f and circ_supply:
+        s2f = round(circ_supply / 0.164250, 0)
+
     # 3. Read state for thresholds
     try:
         with open(STATE_FILE) as f:
@@ -151,7 +168,8 @@ def main():
     lines = []
     lines.append(chr(128202) + " *BTC Weekly Report*")
     lines.append("")
-    lines.append("**Price:** " + fmt_price(btc_price) + " (" + str(ath_pct) + "% from ATH)")
+    down_pct = round(max(0.0, 100 - ath_pct), 1)
+    lines.append("**Price:** " + fmt_price(btc_price) + " (" + str(ath_pct) + "% of ATH, down " + str(down_pct) + "%)")
     lines.append("**Fear & Greed:** " + str(fng) + " - " + fng_class)
     lines.append("**Hashrate:** " + "{:,}".format(hash_rate_eh) + " EH/s")
     lines.append("**Difficulty:** " + "{:,}".format(difficulty))
